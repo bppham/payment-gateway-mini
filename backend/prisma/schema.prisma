@@ -1,0 +1,164 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  CANCELLED
+  EXPIRED
+}
+
+enum PaymentProvider {
+  MOCK
+  VNPAY
+  MOMO
+  STRIPE
+  ZALOPAY
+  SEPAY
+}
+
+enum PaymentStatus {
+  INITIATED
+  PENDING
+  SUCCESS
+  FAILED
+  CANCELLED
+  REFUNDED
+  PARTIAL_REFUNDED
+}
+
+enum WebhookStatus {
+  RECEIVED
+  PROCESSED
+  FAILED
+  IGNORED
+}
+
+enum RefundStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  REVENUE
+  EXPENSE
+}
+
+enum EntryType {
+  DEBIT
+  CREDIT
+}
+
+model Order {
+  id          String      @id @default(uuid())
+  orderCode   String      @unique @map("order_code")
+  userId      String      @map("user_id")
+  amount      BigInt
+  currency    String      @default("VND")
+  status      OrderStatus @default(PENDING)
+  description String?
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  payments PaymentTransaction[]
+
+  @@map("orders")
+}
+
+model PaymentTransaction {
+  id                    String          @id @default(uuid())
+  orderId               String          @map("order_id")
+  idempotencyKey        String          @unique @map("idempotency_key")
+  provider              PaymentProvider
+  providerTransactionId String?         @map("provider_transaction_id")
+  amount                BigInt
+  currency              String          @default("VND")
+  feeAmount             BigInt          @default(0) @map("fee_amount")
+  netAmount             BigInt?         @map("net_amount")
+  status                PaymentStatus   @default(INITIATED)
+  rawResponse           Json?           @map("raw_response")
+  errorCode             String?         @map("error_code")
+  errorMessage          String?         @map("error_message")
+  paidAt                DateTime?       @map("paid_at")
+  createdAt             DateTime        @default(now()) @map("created_at")
+  updatedAt             DateTime        @updatedAt @map("updated_at")
+
+  order         Order         @relation(fields: [orderId], references: [id])
+  refunds       Refund[]
+  ledgerEntries LedgerEntry[]
+
+  @@index([orderId])
+  @@index([providerTransactionId])
+  @@map("payment_transactions")
+}
+
+model WebhookEvent {
+  id              String          @id @default(uuid())
+  provider        PaymentProvider
+  providerEventId String?         @map("provider_event_id")
+  eventType       String?         @map("event_type")
+  signature       String?
+  payload         Json
+  status          WebhookStatus   @default(RECEIVED)
+  retryCount      Int             @default(0) @map("retry_count")
+  errorLog        String?         @map("error_log")
+  processedAt     DateTime?       @map("processed_at")
+  createdAt       DateTime        @default(now()) @map("created_at")
+
+  @@unique([provider, providerEventId])
+  @@map("webhook_events")
+}
+
+model Refund {
+  id                   String             @id @default(uuid())
+  paymentTransactionId String             @map("payment_transaction_id")
+  providerRefundId     String?            @map("provider_refund_id")
+  amount               BigInt
+  reason               String
+  status               RefundStatus       @default(PENDING)
+  rawResponse          Json?              @map("raw_response")
+  createdAt            DateTime           @default(now()) @map("created_at")
+  updatedAt            DateTime           @updatedAt @map("updated_at")
+
+  payment PaymentTransaction @relation(fields: [paymentTransactionId], references: [id])
+
+  @@index([paymentTransactionId])
+  @@map("refunds")
+}
+
+model LedgerAccount {
+  id        String      @id @default(uuid())
+  code      String      @unique
+  name      String
+  type      AccountType
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  entries LedgerEntry[]
+
+  @@map("ledger_accounts")
+}
+
+model LedgerEntry {
+  id            String             @id @default(uuid())
+  transactionId String             @map("transaction_id")
+  accountId     String             @map("account_id")
+  direction     EntryType
+  amount        BigInt
+  description   String?
+  createdAt     DateTime           @default(now()) @map("created_at")
+
+  payment PaymentTransaction @relation(fields: [transactionId], references: [id])
+  account LedgerAccount      @relation(fields: [accountId], references: [id])
+
+  @@index([transactionId])
+  @@map("ledger_entries")
+}
