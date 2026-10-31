@@ -4,12 +4,15 @@ import { MockPaymentProvider } from '../providers/mock.provider';
 import { CreatePaymentDTO } from './dto/create-payment.dto';
 import { randomUUID } from 'crypto';
 import { PaymentProvider, PaymentStatus } from '@prisma/client';
+import { LedgerService } from '../ledger/ledger.service';
+import { RefundPaymentDTO } from './dto/refund-payment.dto';
 
 @Injectable()
 export class PaymentsService {
     constructor(
         private readonly prisma: PrismaService,
         private readonly mockProvider: MockPaymentProvider,
+        private readonly ledgerService: LedgerService,
     ) { }
 
     async createPayment(dto: CreatePaymentDTO, idempotencyKeyHeader?: string) {
@@ -69,4 +72,89 @@ export class PaymentsService {
             paymentUrl: paymentResult.paymentUrl,
         };
     }
+
+    async refundPayment(transactionId: string, dto: RefundPaymentDTO) {
+        // 1. Tìm giao dịch gốc
+        const transaction = await this.prisma.paymentTransaction.findUnique({
+            where: { id: transactionId },
+            include: { refunds: true },
+        });
+
+        if (!transaction) {
+            throw new NotFoundException(`Không tìm thấy giao dịch: ${transactionId}`);
+        }
+
+        // 2. Chỉ cho phép hoàn tiền nếu giao dịch đã SUCCESS hoặc PARTIAL_REFUNDED
+        if (
+            transaction.status !== PaymentStatus.SUCCESS &&
+            transaction.status !== PaymentStatus.PARTIAL_REFUNDED
+        ) {
+            throw new BadRequestException(
+                `Không thể hoàn tiền cho giao dịch đang ở trạng thái: ${transaction.status}`,
+            );
+        }
+
+        // 3. Tính toán số tiền đã hoàn trước đó và số tiền tối đa còn có thể hoàn
+        const totalPaid = Number(transaction.amount);
+        const alreadyRefunded = transaction.refunds
+            .filter((r) => r.status === 'SUCCESS')
+            .reduce((sum, r) => sum + Number(r.amount), 0);
+
+        const remainingRefundable = totalPaid - alreadyRefunded;
+
+        if (remainingRefundable <= 0) {
+            throw new BadRequestException('Giao dịch này đã được hoàn tiền toàn bộ 100% trước đó!');
+        }
+
+        // Nếu không truyền amount thì hoàn toàn bộ số tiền còn lại
+        const refundAmount = dto.amount ?? remainingRefundable;
+
+        if (refundAmount > remainingRefundable) {
+            throw new BadRequestException(
+                `Số tiền yêu cầu hoàn (${refundAmount}đ) vượt quá số tiền còn lại có thể hoàn (${remainingRefundable}đ)!`,
+            );
+        }
+
+        // 4. Mở Database Transaction (ACID)
+        const providerRefundId = `REFUND_MOCK_${Date.now()}`;
+
+        // A. Lưu bảng refunds
+        const refund = await this.prisma.refund.create({
+            data: {
+                paymentTransactionId: transaction.id,
+                providerRefundId,
+                amount: BigInt(refundAmount),
+                reason: dto.reason,
+                status: 'SUCCESS',
+            },
+        });
+
+        // B. Ghi bút toán đảo vào Ledger
+        await this.ledgerService.recordRefundSuccess({
+            transactionId: transaction.id,
+            refundAmount,
+            reason: dto.reason,
+        });
+
+        // C. Cập nhật trạng thái giao dịch: Hoàn toàn phần (REFUNDED) hay Hoàn 1 phần (PARTIAL_REFUNDED)
+        const newStatus =
+            alreadyRefunded + refundAmount >= totalPaid
+                ? PaymentStatus.REFUNDED
+                : PaymentStatus.PARTIAL_REFUNDED;
+
+        await this.prisma.paymentTransaction.update({
+            where: { id: transaction.id },
+            data: { status: newStatus },
+        });
+
+        return {
+            refundId: refund.id,
+            transactionId: transaction.id,
+            refundAmount,
+            remainingRefundable: remainingRefundable - refundAmount,
+            status: newStatus,
+            reason: dto.reason,
+        };
+    }
+
 }

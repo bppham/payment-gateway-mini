@@ -1,12 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { OrderStatus, PaymentProvider, PaymentStatus, WebhookStatus } from '@prisma/client';
+import { LedgerService } from '../ledger/ledger.service';
 
 @Injectable()
 export class WebhooksService {
     private readonly logger = new Logger(WebhooksService.name);
 
-    constructor(private readonly prisma: PrismaService) { }
+    constructor(private readonly prisma: PrismaService, private readonly ledgerService: LedgerService) { }
 
     async logWebhookEvent(provider: PaymentProvider, payload: any, signature?: string) {
         return this.prisma.webhookEvent.create({
@@ -61,6 +62,17 @@ export class WebhooksService {
             })
         ])
         this.logger.log(`✅ [Worker] Đã cập nhật Order ${transaction.orderId} thành PAID!`);
+
+        const grossAmount = Number(transaction.amount); // Ví dụ: 150.000đ
+        const feeAmount = Math.round(grossAmount * 0.02); // Giả sử phí cổng là 2% (3.000đ)
+        const netAmount = grossAmount - feeAmount;
+
+        await this.ledgerService.recordPaymentSuccess({
+            transactionId: transaction.id,
+            grossAmount,
+            feeAmount,
+            netAmount,
+        });
 
     }
 
