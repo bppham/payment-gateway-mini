@@ -157,4 +157,22 @@ export class PaymentsService {
         };
     }
 
+    async getTransactions() {
+        const list = await this.prisma.paymentTransaction.findMany({
+            orderBy: { createdAt: 'desc' },
+            take: 20,
+            include: { refunds: true },
+        })
+        return list.map((tx) => ({
+            ...tx,
+            amount: Number(tx.amount),
+            feeAmount: Number(tx.feeAmount),
+            netAmount: tx.netAmount ? Number(tx.netAmount) : null,
+            refunds: tx.refunds.map((r) => ({
+                ...r,
+                amount: Number(r.amount),
+            })),
+        }));
+    }
+
 }

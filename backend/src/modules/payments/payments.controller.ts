@@ -1,4 +1,4 @@
-import { Body, Controller, Headers, Param, Post, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Post, UseInterceptors } from '@nestjs/common';
 import { PaymentsService } from './payments.service';
 import { CreatePaymentDTO } from './dto/create-payment.dto';
 import { IdempotencyInterceptor } from '../../common/interceptors/idempotency.interceptor';
@@ -26,5 +26,10 @@ export class PaymentsController {
         @Body() dto: RefundPaymentDTO,
     ) {
         return this.paymentsService.refundPayment(transactionId, dto);
+    }
+
+    @Get()
+    async getTransactions() {
+        return this.paymentsService.getTransactions();
     }
 }
