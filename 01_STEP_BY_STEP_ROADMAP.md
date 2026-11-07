@@ -19,13 +19,17 @@ Tài liệu này vạch ra lộ trình thực chiến từ con số 0 đến m�
 [Phase 4: Idempotency & Distributed Lock] ──────► [ HOÀN THÀNH ✅ ]
        │
        ▼
-[Phase 5: Webhook Ingestion & RabbitMQ Queue] ──► [ ĐANG THỰC HIỆN 🔄 ]
+[Phase 5: Webhook Ingestion & RabbitMQ Queue] ──► [ HOÀN THÀNH ✅ ]
        │
        ▼
-[Phase 6: Double-Entry Ledger & Refund Flow] ───► [ CHỜ TIẾP THEO ]
+[Phase 6: Double-Entry Ledger & Refund Flow] ───► [ HOÀN THÀNH ✅ ]
        │
        ▼
-[Phase 7: Next.js Checkout & Merchant Dashboard] ─► [ CHỜ TIẾP THEO ]
+[Phase 7: Next.js Frontend & Merchant Dashboard] ─► [ ĐANG THỰC HIỆN 🔄 ]
+       │   └── Dashboard + Refund Modal: [ HOÀN THÀNH ✅ ]
+       │   └── Checkout Flow: [ ĐANG CHỜ ]
+       ▼
+[Phase 8: Tích hợp Cổng thực tế SePay (VietQR)] ─► [ MỚI BỔ SUNG 💳 ]
 ```
 
 ---
@@ -154,3 +158,31 @@ Tạo sản phẩm trực quan, có thể demo và đính kèm video/screenshot 
    - Bảng lịch sử giao dịch (Search theo mã đơn, lọc theo trạng thái, lọc theo cổng).
    - Nút bấm xem raw webhook log để debug.
    - Nút bấm thực hiện hoàn tiền (Refund modal).
+
+---
+
+## GIAI ĐOẠN 8: TÍCH HỢP CỔNG THANH TOÁN THỰC TẾ SEPAY (VIETQR AUTOMATION) [💳 MỚI]
+
+### Mục tiêu:
+Nâng tầm dự án từ cổng giả lập (Mock) thành một **hệ thống xử lý dòng tiền thực tế tại Việt Nam**. Khách quét mã VietQR từ bất kỳ App ngân hàng nào (MBBank, Vietcombank, Techcombank, MoMo...) ➔ SePay bắt biến động số dư theo thời gian thực (1-3s) ➔ Bắn Webhook vào NestJS ➔ RabbitMQ xử lý ➔ Sổ cái tự động nhảy số doanh thu!
+
+### Kiến trúc triển khai (Chuẩn Strategy Pattern):
+1. **Mở rộng Prisma Schema & Provider**:
+   - Bổ sung giá trị `SEPAY` vào enum `PaymentProvider` trong `schema.prisma`.
+   - Tạo `SepayPaymentProvider` implements `IPaymentProvider`:
+     - Tự động sinh link ảnh VietQR động: `https://qr.sepay.vn/img?acc=${acc}&bank=${bank}&amount=${amount}&des=SEPAY_${orderId}`.
+     - Cung cấp mã đơn hàng nhận diện duy nhất trong nội dung chuyển khoản (`content`).
+2. **Bảo mật & Webhook Ingestion (`POST /api/v1/webhooks/sepay`)**:
+   - Xác thực Webhook bằng Header `Authorization: Apikey ${SEPAY_API_KEY}`.
+   - Lưu raw payload vào bảng `webhook_events` (chống trùng lặp - Idempotent Webhook).
+   - Đẩy sự kiện bất đồng bộ vào RabbitMQ Queue `payment_webhook_queue` và phản hồi 200 OK ngay trong ~10ms.
+3. **RabbitMQ Consumer xử lý giao dịch thực tế**:
+   - Tách lấy `orderId` từ nội dung chuyển khoản (`content`).
+   - Kiểm tra đối soát số tiền chuyển (`transferAmount`) có khớp với số tiền đơn hàng hay không.
+   - Chuyển trạng thái Order sang `PAID`, Transaction sang `SUCCESS`.
+   - Ghi bút toán sổ cái kép (Double-Entry Ledger):
+     - `DEBIT`: `ACC_GATEWAY_CLEARING` (Tài sản thực nhận vào tài khoản ngân hàng).
+     - `CREDIT`: `ACC_MERCHANT_REVENUE` (Doanh thu của cửa hàng).
+4. **Kiểm thử thực chiến (Live Testing)**:
+   - Dùng App ngân hàng quét mã QR chuyển thật 2.000đ - 10.000đ (hoặc dùng tính năng Giả lập biến động số dư trên SePay Dashboard).
+   - Quan sát tiền chuyển thành công và thẻ KPI Doanh thu trên Merchant Dashboard tự động tăng lên!

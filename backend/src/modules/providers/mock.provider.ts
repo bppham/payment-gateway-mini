@@ -20,7 +20,8 @@ export class MockPaymentProvider implements IPaymentProvider {
             }),
         ).toString('base64');
 
-        const paymentUrl = `http://localhost:3000/api/v1/mock-payment/checkout?token=${fakeToken}`;
+        const frontendUrl = process.env.APP_URL || 'http://localhost:3001';
+        const paymentUrl = `${frontendUrl}/mock-gateway?token=${fakeToken}`;
 
         return {
             paymentUrl,

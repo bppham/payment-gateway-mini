@@ -7,13 +7,17 @@ import { LedgerBalance, PaymentTransaction } from '@/types/payment';
 import { BalanceCards } from '@/components/dashboard/BalanceCards';
 import { TransactionTable } from '@/components/dashboard/TransactionTable';
 import { RefundModal } from '@/components/dashboard/RefundModal';
-import { RefreshCw } from 'lucide-react';
+import { CreateOrderModal } from '@/components/dashboard/CreateOrderModal';
+import { RefreshCw, ShoppingCart } from 'lucide-react';
 
 export default function DashboardPage() {
   const [balances, setBalances] = useState<LedgerBalance[]>([]);
   const [transactions, setTransactions] = useState<PaymentTransaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Modal tạo đơn hàng mới
+  const [isCreateOrderOpen, setIsCreateOrderOpen] = useState(false);
 
   // Transaction được chọn để hoàn tiền
   const [selectedTx, setSelectedTx] = useState<PaymentTransaction | null>(null);
@@ -54,14 +58,26 @@ export default function DashboardPage() {
             </p>
           </div>
 
-          <button
-            onClick={loadData}
-            disabled={loading}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-200 text-slate-700 text-sm font-semibold rounded-xl hover:bg-slate-100 transition-all shadow-sm active:scale-95 disabled:opacity-50"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            Làm mới dữ liệu
-          </button>
+          <div className="flex items-center gap-3">
+            {/* Nút Mở Popup Tạo đơn hàng mới */}
+            <button
+              onClick={() => setIsCreateOrderOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl transition-all shadow-md active:scale-95 cursor-pointer"
+            >
+              <ShoppingCart className="w-4 h-4" />
+              <span>Tạo đơn hàng mới</span>
+            </button>
+
+            {/* Nút Làm mới số dư */}
+            <button
+              onClick={loadData}
+              disabled={loading}
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-200 text-slate-700 text-sm font-semibold rounded-xl hover:bg-slate-100 transition-all shadow-sm active:scale-95 disabled:opacity-50 cursor-pointer"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              Làm mới dữ liệu
+            </button>
+          </div>
         </div>
 
         {/* Thông báo lỗi nếu có */}
@@ -82,7 +98,12 @@ export default function DashboardPage() {
 
       </div>
 
-      {/* 3. Popup Hoàn Tiền */}
+      {/* Popup Tạo đơn hàng mới */}
+      {isCreateOrderOpen && (
+        <CreateOrderModal onClose={() => setIsCreateOrderOpen(false)} />
+      )}
+
+      {/* Popup Hoàn Tiền */}
       {selectedTx && (
         <RefundModal
           transaction={selectedTx}
