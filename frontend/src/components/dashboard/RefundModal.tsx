@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { PaymentTransaction } from '@/types/payment';
 import { paymentsService } from '@/services/payments.service';
+import { PaymentTransaction } from '@/types/payment';
 import { formatVND, formatShortId } from '@/utils/format';
-import { X, RotateCcw, AlertCircle } from 'lucide-react';
+import { X, Loader2 } from 'lucide-react';
 
 interface RefundModalProps {
   transaction: PaymentTransaction;
@@ -13,90 +13,96 @@ interface RefundModalProps {
 }
 
 export function RefundModal({ transaction, onClose, onSuccess }: RefundModalProps) {
-  const totalRefunded = transaction.refunds?.reduce((sum, r) => sum + r.amount, 0) || 0;
-  const remainingAmount = transaction.amount - totalRefunded;
+  const totalPaid = Number(transaction.amount);
+  const totalRefunded = (transaction.refunds || [])
+    .filter((r) => r.status === 'SUCCESS')
+    .reduce((sum, r) => sum + Number(r.amount), 0);
+
+  const remainingAmount = totalPaid - totalRefunded;
 
   const [amount, setAmount] = useState<number>(remainingAmount);
-  const [reason, setReason] = useState<string>('Khách hàng yêu cầu hoàn trả');
-  const [submitting, setSubmitting] = useState<boolean>(false);
+  const [reason, setReason] = useState<string>('Khách hàng yêu cầu hoàn tiền');
+  const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (amount <= 0 || amount > remainingAmount) {
-      setErrorMsg(`Số tiền hoàn phải từ 1 đến ${formatVND(remainingAmount)}`);
+    if (!amount || amount <= 0) {
+      setErrorMsg('Số tiền hoàn phải lớn hơn 0');
+      return;
+    }
+    if (amount > remainingAmount) {
+      setErrorMsg(`Số tiền hoàn không được vượt quá ${formatVND(remainingAmount)}`);
       return;
     }
 
     try {
       setSubmitting(true);
       setErrorMsg(null);
-      await paymentsService.refund(transaction.id, { amount, reason });
+      await paymentsService.refund(transaction.id, {
+        amount,
+        reason: reason.trim() || 'Hoàn tiền giao dịch',
+      });
       onSuccess();
       onClose();
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi hoàn tiền');
-    } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden text-slate-900">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/40 backdrop-blur-xs p-4 animate-in fade-in duration-150">
+      <div className="bg-white rounded-2xl shadow-xl border border-zinc-200 w-full max-w-md overflow-hidden text-zinc-900">
         
-        {/* Header Modal */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/50">
-          <div className="flex items-center gap-2 text-slate-900 font-bold">
-            <RotateCcw className="w-5 h-5 text-indigo-600" />
-            <span>Hoàn tiền giao dịch</span>
-          </div>
+        {/* Header */}
+        <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-100">
+          <h3 className="font-bold text-base text-zinc-900">Hoàn tiền giao dịch</h3>
           <button 
             type="button"
             onClick={onClose} 
-            className="text-slate-400 hover:text-slate-700 transition-colors p-1 rounded-lg hover:bg-slate-100"
+            className="text-zinc-400 hover:text-zinc-600 p-1 rounded-lg transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="p-5 space-y-4">
           {errorMsg && (
-            <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl flex items-center gap-2 font-medium">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{errorMsg}</span>
+            <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg font-medium">
+              {errorMsg}
             </div>
           )}
 
-          {/* Tóm tắt giao dịch */}
-          <div className="bg-slate-50 p-4 rounded-xl space-y-2 text-xs border border-slate-100">
-            <div className="flex justify-between text-slate-600">
+          {/* Tóm tắt */}
+          <div className="bg-zinc-50 p-3.5 rounded-xl space-y-1.5 text-xs border border-zinc-100 text-zinc-600">
+            <div className="flex justify-between">
               <span>Mã giao dịch:</span>
-              <span className="font-mono text-slate-900 font-bold">{formatShortId(transaction.id)}</span>
+              <span className="font-mono text-zinc-900 font-semibold">{formatShortId(transaction.id)}</span>
             </div>
-            <div className="flex justify-between text-slate-600">
-              <span>Số tiền gốc:</span>
-              <span className="font-bold text-slate-900">{formatVND(transaction.amount)}</span>
+            <div className="flex justify-between">
+              <span>Số tiền thanh toán:</span>
+              <span className="font-semibold text-zinc-900">{formatVND(transaction.amount)}</span>
             </div>
-            <div className="flex justify-between text-slate-600">
+            <div className="flex justify-between">
               <span>Đã hoàn trước đó:</span>
-              <span className="text-amber-600 font-bold">{formatVND(totalRefunded)}</span>
+              <span className="text-zinc-900 font-semibold">{formatVND(totalRefunded)}</span>
             </div>
-            <div className="flex justify-between border-t border-slate-200 pt-2 font-semibold">
-              <span className="text-slate-700">Còn có thể hoàn tối đa:</span>
-              <span className="text-emerald-600 font-bold text-sm">{formatVND(remainingAmount)}</span>
+            <div className="flex justify-between border-t border-zinc-200 pt-1.5 font-medium">
+              <span className="text-zinc-700">Có thể hoàn tối đa:</span>
+              <span className="text-emerald-700 font-bold">{formatVND(remainingAmount)}</span>
             </div>
           </div>
 
-          {/* Ô nhập số tiền */}
+          {/* Số tiền hoàn */}
           <div>
-            <div className="flex justify-between items-center mb-1.5">
-              <label className="text-xs font-bold text-slate-700">Số tiền hoàn (VND):</label>
+            <div className="flex justify-between items-center mb-1">
+              <label className="text-xs font-semibold text-zinc-700">Số tiền hoàn:</label>
               <button
                 type="button"
                 onClick={() => setAmount(remainingAmount)}
-                className="text-xs text-indigo-600 hover:text-indigo-800 font-semibold"
+                className="text-[11px] text-emerald-700 hover:underline font-medium cursor-pointer"
               >
                 Hoàn tất cả
               </button>
@@ -107,37 +113,36 @@ export function RefundModal({ transaction, onClose, onSuccess }: RefundModalProp
               onChange={(e) => setAmount(Number(e.target.value))}
               max={remainingAmount}
               min={1000}
-              className="w-full px-3.5 py-2.5 bg-white text-slate-900 font-bold border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 shadow-sm"
-              placeholder="Nhập số tiền..."
+              className="w-full px-3.5 py-2.5 bg-white text-zinc-900 font-bold border border-zinc-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 shadow-2xs"
             />
           </div>
 
-          {/* Ô nhập lý do */}
+          {/* Lý do */}
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">Lý do hoàn tiền:</label>
+            <label className="block text-xs font-semibold text-zinc-700 mb-1">Lý do hoàn tiền:</label>
             <input
               type="text"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-white text-slate-900 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 placeholder:text-slate-400 shadow-sm"
-              placeholder="Nhập lý do hoàn tiền..."
+              className="w-full px-3.5 py-2.5 bg-white text-zinc-900 border border-zinc-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 shadow-2xs"
+              placeholder="Nhập lý do..."
             />
           </div>
 
-          {/* Nút hành động */}
-          <div className="flex items-center justify-end gap-3 pt-3">
+          {/* Buttons */}
+          <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-zinc-100">
             <button
               type="button"
               onClick={onClose}
               disabled={submitting}
-              className="px-4 py-2.5 border border-slate-200 text-slate-700 text-sm font-semibold rounded-xl hover:bg-slate-50 transition-colors"
+              className="px-4 py-2 border border-zinc-200 text-zinc-600 text-xs font-semibold rounded-xl hover:bg-zinc-50 cursor-pointer"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={submitting || remainingAmount <= 0}
-              className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl transition-all shadow-md disabled:opacity-50 active:scale-95"
+              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl transition-colors shadow-2xs disabled:opacity-50 cursor-pointer"
             >
               {submitting ? 'Đang xử lý...' : 'Xác nhận hoàn tiền'}
             </button>

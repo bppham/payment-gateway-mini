@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { MockPaymentProvider } from '../providers/mock.provider';
+import { SepayPaymentProvider } from '../providers/sepay.provider';
 import { CreatePaymentDTO } from './dto/create-payment.dto';
 import { randomUUID } from 'crypto';
 import { PaymentProvider, PaymentStatus } from '@prisma/client';
@@ -12,6 +13,7 @@ export class PaymentsService {
     constructor(
         private readonly prisma: PrismaService,
         private readonly mockProvider: MockPaymentProvider,
+        private readonly sepayProvider: SepayPaymentProvider,
         private readonly ledgerService: LedgerService,
     ) { }
 
@@ -20,7 +22,7 @@ export class PaymentsService {
             where: {
                 id: dto.orderId,
             }
-        })
+        });
 
         if (!order) {
             throw new NotFoundException(`Không tìm thấy đơn hàng với ID: ${dto.orderId}`);
@@ -41,12 +43,23 @@ export class PaymentsService {
                 currency: order.currency,
                 status: PaymentStatus.INITIATED,
             }
-        })
+        });
 
         let paymentResult;
         if (dto.provider === PaymentProvider.MOCK) {
             paymentResult = await this.mockProvider.createPaymentUrl({
                 transactionId: transaction.id,
+                orderId: order.id,
+                orderCode: order.orderCode,
+                amount: Number(order.amount),
+                currency: order.currency,
+                description: order.description ?? `Thanh toan don hang ${order.orderCode}`,
+                returnUrl: dto.returnUrl,
+            });
+        } else if (dto.provider === PaymentProvider.SEPAY) {
+            paymentResult = await this.sepayProvider.createPaymentUrl({
+                transactionId: transaction.id,
+                orderId: order.id,
                 orderCode: order.orderCode,
                 amount: Number(order.amount),
                 currency: order.currency,
@@ -116,7 +129,7 @@ export class PaymentsService {
         }
 
         // 4. Mở Database Transaction (ACID)
-        const providerRefundId = `REFUND_MOCK_${Date.now()}`;
+        const providerRefundId = `REFUND_${transaction.provider}_${Date.now()}`;
 
         // A. Lưu bảng refunds
         const refund = await this.prisma.refund.create({
@@ -162,7 +175,7 @@ export class PaymentsService {
             orderBy: { createdAt: 'desc' },
             take: 20,
             include: { refunds: true },
-        })
+        });
         return list.map((tx) => ({
             ...tx,
             amount: Number(tx.amount),
@@ -174,5 +187,4 @@ export class PaymentsService {
             })),
         }));
     }
-
 }

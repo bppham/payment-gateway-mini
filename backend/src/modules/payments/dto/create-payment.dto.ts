@@ -7,12 +7,12 @@ export class CreatePaymentDTO {
     orderId: string;
 
     @IsEnum(PaymentProvider, {
-        message: 'provider phải là một trong các giá trị: MOCK, VNPAY, MOMO, STRIPE',
+        message: 'provider phải là một trong các giá trị: MOCK, SEPAY, VNPAY, MOMO, STRIPE, ZALOPAY',
     })
     @IsNotEmpty()
     provider: PaymentProvider;
 
     @IsString()
     @IsOptional()
-    returnUrl?: string; // Link chuyển hướng về sau khi trả tiền xong trên web
+    returnUrl?: string;
 }

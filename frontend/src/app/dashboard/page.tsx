@@ -8,7 +8,7 @@ import { BalanceCards } from '@/components/dashboard/BalanceCards';
 import { TransactionTable } from '@/components/dashboard/TransactionTable';
 import { RefundModal } from '@/components/dashboard/RefundModal';
 import { CreateOrderModal } from '@/components/dashboard/CreateOrderModal';
-import { RefreshCw, ShoppingCart } from 'lucide-react';
+import { RefreshCw, Plus } from 'lucide-react';
 
 export default function DashboardPage() {
   const [balances, setBalances] = useState<LedgerBalance[]>([]);
@@ -16,10 +16,7 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Modal tạo đơn hàng mới
   const [isCreateOrderOpen, setIsCreateOrderOpen] = useState(false);
-
-  // Transaction được chọn để hoàn tiền
   const [selectedTx, setSelectedTx] = useState<PaymentTransaction | null>(null);
 
   const loadData = async () => {
@@ -44,66 +41,62 @@ export default function DashboardPage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-slate-50/70 p-6 md:p-10 font-sans text-slate-900">
-      <div className="max-w-6xl mx-auto space-y-8">
+    <div className="p-4 sm:p-6 md:p-8 font-sans text-zinc-900">
+      <div className="max-w-6xl mx-auto space-y-6">
         
-        {/* Header Dashboard */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">
-              Merchant Dashboard
+            <h1 className="text-xl sm:text-2xl font-bold text-zinc-900 tracking-tight">
+              Tổng quan thanh toán
             </h1>
-            <p className="text-sm text-slate-500 mt-1">
-              Theo dõi dòng tiền Sổ cái (Double-Entry) và Quản lý giao dịch thanh toán / Hoàn tiền.
+            <p className="text-xs sm:text-sm text-zinc-500 mt-0.5">
+              Theo dõi số dư, doanh thu và lịch sử đơn hàng
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
-            {/* Nút Mở Popup Tạo đơn hàng mới */}
-            <button
-              onClick={() => setIsCreateOrderOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl transition-all shadow-md active:scale-95 cursor-pointer"
-            >
-              <ShoppingCart className="w-4 h-4" />
-              <span>Tạo đơn hàng mới</span>
-            </button>
-
-            {/* Nút Làm mới số dư */}
+          <div className="flex items-center gap-2.5">
             <button
               onClick={loadData}
               disabled={loading}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-200 text-slate-700 text-sm font-semibold rounded-xl hover:bg-slate-100 transition-all shadow-sm active:scale-95 disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-zinc-200 text-zinc-700 text-xs sm:text-sm font-medium rounded-xl hover:bg-zinc-50 transition-colors shadow-2xs disabled:opacity-50 cursor-pointer"
             >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-              Làm mới dữ liệu
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <span>Làm mới</span>
+            </button>
+
+            <button
+              onClick={() => setIsCreateOrderOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold rounded-xl transition-colors shadow-xs cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Tạo đơn hàng</span>
             </button>
           </div>
         </div>
 
-        {/* Thông báo lỗi nếu có */}
         {error && (
-          <div className="p-4 bg-red-50 border border-red-200 text-red-700 rounded-xl text-sm font-medium">
-            ⚠️ <strong>Lỗi:</strong> {error}
+          <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-xs font-medium">
+            {error}
           </div>
         )}
 
-        {/* 1. Phần Thẻ KPI Số Dư Sổ Cái */}
+        {/* 1. Thẻ số dư */}
         <BalanceCards balances={balances} loading={loading} />
 
-        {/* 2. Phần Bảng Lịch Sử Giao Dịch */}
+        {/* 2. Bảng giao dịch */}
         <TransactionTable
           transactions={transactions}
           onSelectRefund={(tx) => setSelectedTx(tx)}
+          onOpenCreateOrder={() => setIsCreateOrderOpen(true)}
         />
 
       </div>
 
-      {/* Popup Tạo đơn hàng mới */}
       {isCreateOrderOpen && (
         <CreateOrderModal onClose={() => setIsCreateOrderOpen(false)} />
       )}
 
-      {/* Popup Hoàn Tiền */}
       {selectedTx && (
         <RefundModal
           transaction={selectedTx}

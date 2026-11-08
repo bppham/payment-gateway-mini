@@ -1,7 +1,8 @@
-import { PaymentProvider } from "@prisma/client";
+import { PaymentProvider } from '@prisma/client';
 
 export interface CreatePaymentUrlInput {
     transactionId: string;
+    orderId?: string;
     orderCode: string;
     amount: number;
     currency: string;
